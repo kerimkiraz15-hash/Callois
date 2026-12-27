@@ -1,0 +1,17 @@
+Callois v0.1Callois Module was Imported.
+Host Offline
+tried, reesponse:  200 "cl.none"
+cl.none
+cl.mckls
+False
+tried, reesponse:  200 "cl.none"
+cl.none
+cl.mckls
+False
+tried, reesponse:  200 "cl.mckls"
+cl.mckls
+cl.mckls
+True
+We are on the line.
+200
+{"ok":true}
