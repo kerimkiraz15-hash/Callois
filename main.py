@@ -2,7 +2,7 @@ import json
 import sys
 import threading
 from fastapi import FastAPI, UploadFile, File, Form
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Qt, QObject, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -12,14 +12,22 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QGridLayout,
+    QPlainTextEdit,
+    QLineEdit,
 )
 import uvicorn
 from pydantic import BaseModel
 from time import sleep
 
-from rich import layout
+
+class Bridge(QObject):
+  neuer_text = Signal(str)
+
+
+bridge = Bridge()
 
 CALLEDID = "cl.none"
+CHECKS = 0
 backend = FastAPI()
 CHECKEDSESSION = False
 with open("config.json", "r") as f:
@@ -40,12 +48,15 @@ class Main(QMainWindow):
     self.menu_page = self.create_menu_page()
     self.session_page = self.create_session_page()
 
+    bridge.neuer_text.connect(self.console.setPlainText)
+
     self.stack.addWidget(self.menu_page)  # Index 0
     self.stack.addWidget(self.session_page)  # Index 1
 
   def create_menu_page(self):
     page = QWidget()
     layout: QGridLayout = QGridLayout(page)
+    layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
 
     for item in config["items"]:
       btn = QPushButton(item["label"])
@@ -65,7 +76,12 @@ class Main(QMainWindow):
     self.status_label = QLabel("Loading...")
     back_btn = QPushButton("End Session / Back")
     back_btn.clicked.connect(self.close_session)
+    self.console = QPlainTextEdit()
+    self.console.setReadOnly(True)
+    self.console.setStyleSheet("background: black; color: lime;")
+    self.console.hide()  # erst unsichtbar
 
+    layout.addWidget(self.console)
     layout.addWidget(self.status_label)
     layout.addWidget(back_btn)
     return page
@@ -83,11 +99,20 @@ class Main(QMainWindow):
     self.check_timer.start(100)
 
   def check_connection(self):
-    if CHECKEDSESSION:
-      self.check_timer.stop()  # Timer anhalten, sobald verbunden
+    global CHECKS, CHECKEDSESSION
+    if CHECKEDSESSION and CHECKS == 0:
+      # Timer anhalten, sobald verbunden
       self.status_label.setText("Connected")
       sleep(1)
+      CHECKS = 1
       self.status_label.setText("Waiting for Console Session")
+      CHECKEDSESSION = False
+    if CHECKEDSESSION and CHECKS == 1:
+      self.check_timer.stop()
+      self.status_label.setText("Connected")
+      self.console.show()
+      print(console_stuff)
+      self.console.appendPlainText(console_stuff.decode("utf-8"))
 
 
   def close_session(self):
@@ -101,6 +126,10 @@ class Main(QMainWindow):
 # -----------------------------------------------------------------------------------------------------
 # FastAPI Backend
 # -----------------------------------------------------------------------------------------------------
+
+connected_identity = "cl.none"
+console_stuff = ""
+
 @backend.get("/called")
 def called():
   print("got called")
@@ -108,24 +137,50 @@ def called():
 
 
 class CallRequest(BaseModel):
-  id: str  # Passe "id" an den Key an, den dein Client schickt (z. B. "call_id")
+  id: str
+  identity: str
 
 
 @backend.post("/call")
 def call(data: CallRequest):
+  global CHECKEDSESSION, connected_identity
+
   print("got call: ", data)
   if data.id == CALLEDID:
+    connected_identity = data.identity
+    CHECKEDSESSION = True
     print("now loading the files")
     return {"status": "connected"}
   return {"status": "mismatch"}
+
+@backend.post("/log")
+def log(
+        log: UploadFile = File(alias="callois.log"),
+        identity: str = Form(),
+):
+    global console_stuff
+
+    if identity != connected_identity:
+      return 403, {"status": "not_right_identity"}
+
+    log = log.file.read()
+
+    bridge.neuer_text.emit(log.decode("utf-8"))
+
+    return {"ok": True}
 
 @backend.post("/post")
 def empfangen(
     log: UploadFile = File(alias="callois.log"),
     identity: str = Form(),
 ):
-    inhalt = log.file.read()   # .file = normal file, no await
-    print(identity, inhalt.decode("utf-8"))
+    global CHECKEDSESSION, console_stuff
+    if identity != connected_identity:
+      return 403, {"status": "not_right_identity"}
+    console_stuff = log.file.read()
+
+    # .file = normal file, no await
+    CHECKEDSESSION = True
     return {"ok": True}
 
 def start_api():

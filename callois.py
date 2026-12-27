@@ -17,16 +17,16 @@ class Imagine:
 sys.stdout = Imagine()
 
 if __name__ == '__main__':
-    print("Callois Isnt Imported.")
+    print("[Callois] Callois Isnt Imported.")
     sys.exit(0)
 else:
-    print("Callois Module was Imported.")
+    print("[Callois] Callois Module was Imported.")
 
 class call:
     def __init__(self, callid, identity=None):
         self.identity = identity
         if identity is None:
-            print("Warning! Identity is None and can cause issues! An Identity is an must have for an ssh session exchange!")
+            print("\033[93mWarning! Identity is None and cant let the callois module connect.\033[0m")
         self.callid = str(callid)
         self.called = False
     def call(self):
@@ -38,28 +38,52 @@ class call:
         return f"Callois Module: {self.callid}"
 
     def run(self):
+        self.WaitForSession()
 
+    def WaitForSession(self):
+        global new_log
         WaitingForSession = True
         while WaitingForSession:
             try:
                 r = requests.get(f"http://127.0.0.1:8000/called")
 
-                print("tried, reesponse: ", r.status_code, r.text)
-                print(str(r.json()))
-                print(str(self.callid))
-                print(str(r.json()) == str(self.callid))
                 if str(r.json()) == str(self.callid):
-                    print("We are on the line.")
+                    print("[Callois] We are on the line.")
                     r = requests.post(f"http://127.0.0.1:8000/call", json={"id": self.callid, "identity": self.identity})
                     if r.json()["status"] == "connected":
                         WaitingForSession = False
             except requests.exceptions.ConnectionError:
-                print("Host Offline")
+                print("[Callois] Host Offline")
             wait(3)
 
         r = requests.post(f"http://127.0.0.1:8000/post", files={"callois.log": open("callois.log", "rb")}, data={"identity": self.identity})
-        print(r.status_code)
-        print(r.text)
+
+        InSession = True
+        old_log = open("callois.log", "r").read()
+
+        while InSession:
+            try:
+                r = requests.get(f"http://127.0.0.1:8000/called")
+
+                if str(r.json()) == str(self.callid):
+                    r = requests.post(f"http://127.0.0.1:8000/call", json={"id": self.callid, "identity": self.identity})
+                    if r.json()["status"] == "mismatched":
+                        InSession = False
+
+                    new_log = open("callois.log", "r").read()
+
+                    if old_log != new_log:
+                        requests.post(f"http://127.0.0.1:8000/log", files={"callois.log": open("callois.log", "rb")},
+                                      data={"identity": self.identity})
+                        old_log = new_log
+            except requests.exceptions.ConnectionError:
+                print("[Callois] Host Offline")
+                InSession = False
+
+            wait(5)
+
+        self.run()
+
 
 
 
