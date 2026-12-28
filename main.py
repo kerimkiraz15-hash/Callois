@@ -2,7 +2,7 @@ import json
 import sys
 import threading
 
-from PySide6.QtGui import QFont, QTextCursor
+from PySide6.QtGui import QFont
 from fastapi import FastAPI, UploadFile, File, Form
 from PySide6.QtCore import QTimer, Qt, QObject, Signal
 from PySide6.QtWidgets import (
@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QPlainTextEdit,
     QLineEdit,
+    QFrame,
+    QSizePolicy,
 )
 import uvicorn
 from pydantic import BaseModel
@@ -25,8 +27,10 @@ from time import sleep
 class Bridge(QObject):
   neuer_text = Signal(str)
 
-
 bridge = Bridge()
+
+INPUT: str = ""
+NEEDINPUT: bool = True
 
 qssforqplaintexteditscroller="""
 QPlainTextEdit {
@@ -37,6 +41,9 @@ QPlainTextEdit {
     padding: 6px;
     selection-background-color: #365880;
     selection-color: #ffffff;
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 0px;
+    margin: 0px;
 }
 /* Vertical Scrollbar */
 QPlainTextEdit QScrollBar:vertical {
@@ -115,7 +122,6 @@ class Main(QMainWindow):
   def __init__(self):
     super().__init__()
     self.setWindowTitle("Callois")
-    self.consolefont = QFont("Jetbrains Mono", 12)
 
     # 1. Create the QStackedWidget to hold multiple "windows"/pages
     self.stack = QStackedWidget()
@@ -156,35 +162,65 @@ class Main(QMainWindow):
 
     return page
 
+
+
+  def on_enter(self):
+    global INPUT
+    text = self.line_edit.text()
+    if NEEDINPUT:
+      INPUT = text
+      self.line_edit.clear()
   def create_session_page(self):
     page = QWidget()
     layout = QVBoxLayout(page)
 
     self.line_edit = QLineEdit()
+    self.line_edit.returnPressed.connect(self.on_enter)
     self.status_label = QLabel("Loading...")
     back_btn = QPushButton("End Session / Back")
     back_btn.clicked.connect(self.close_session)
     self.console = QPlainTextEdit()
     self.console.setReadOnly(True)
+    self.console.setFrameShape(QFrame.Shape.NoFrame)
+    self.console.setContentsMargins(0, 0, 0, 0)
+    self.line_edit.setFrame(False)
     self.console.setStyleSheet(qssforqplaintexteditscroller)
     self.console.setFont("Jetbrains Mono")
+    self.console.setFixedHeight(400)
     self.console.hide()
     self.line_edit.setStyleSheet("""
-    background-color: #191a1c;
-    color: #e4e6eb;
-    border: 1px solid #2a2c30;
-    border-radius: 6px;
-    padding: 6px;
-    selection-background-color: #365880;
-    selection-color: #ffffff;""")
-    self.line_edit.y = 50
+        background-color: #191a1c;
+        color: #e4e6eb;
+        border: 1px solid #2a2c30;
+        border-top: 0px;
+        border-radius: 0px;
+        border-bottom-left-radius: 6px;
+        border-bottom-right-radius: 6px;
+        padding: 3px;
+        selection-background-color: #365880;
+        selection-color: #ffffff;
+    """)
     self.line_edit.setFont("Jetbrains Mono")
     self.line_edit.hide()
 
     # erst unsichtbar
+    self.terminal = QFrame()
+    self.terminal.setSizePolicy(
+      QSizePolicy.Policy.Expanding,
+      QSizePolicy.Policy.Fixed
+    )
 
-    layout.addWidget(self.line_edit)
-    layout.addWidget(self.console)
+
+    self.terminal_layout = QVBoxLayout(self.terminal)
+    self.terminal_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+    self.terminal_layout.setSpacing(0)
+    self.terminal_layout.setContentsMargins(0, 0, 0, 0)
+
+    self.terminal_layout.addWidget(self.console)
+    self.terminal_layout.addWidget(self.line_edit)
+
+    layout.addWidget(self.terminal)
     layout.addWidget(self.status_label)
     layout.addWidget(back_btn)
     return page
@@ -276,6 +312,14 @@ def log(
 
     return {"ok": True}
 
+@backend.get("/eingabe")
+def eingabe():
+  global NEEDINPUT
+  NEEDINPUT = True
+  if INPUT != "":
+    print(INPUT)
+    return INPUT
+  return "noinput"
 @backend.post("/post")
 def empfangen(
     log: UploadFile = File(alias="callois.log"),
@@ -301,7 +345,7 @@ if __name__ == "__main__":
 
   app = QApplication(sys.argv)
   window = Main()
-  window.setMinimumSize(800, 800)
+  window.setMinimumSize(500, 600)
   window.show()
   sys.exit(app.exec())
 
