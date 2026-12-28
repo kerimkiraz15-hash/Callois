@@ -10,5 +10,5 @@ def start_api():
 threading.Thread(target=start_api, daemon=True).start()
 
 while True:
-    print("WAS GEHT ICH SEH DIHC IN 10 SEKUNDEN!")
-    time.sleep(10)
+    print("WAS GEHT ICH SEH DICH IN 3 SEKUNDEN!")
+    time.sleep(3)

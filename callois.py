@@ -67,7 +67,7 @@ class call:
 
                 if str(r.json()) == str(self.callid):
                     r = requests.post(f"http://127.0.0.1:8000/call", json={"id": self.callid, "identity": self.identity})
-                    if r.json()["status"] == "mismatched":
+                    if r.json()["status"] == "mismatch":
                         InSession = False
 
                     new_log = open("callois.log", "r").read()
@@ -80,7 +80,10 @@ class call:
                 print("[Callois] Host Offline")
                 InSession = False
 
+
             wait(5)
+
+        print("[Callois] Fell of.")
 
         self.run()
 

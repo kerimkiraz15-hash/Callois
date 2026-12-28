@@ -1,6 +1,8 @@
 import json
 import sys
 import threading
+
+from PySide6.QtGui import QFont, QTextCursor
 from fastapi import FastAPI, UploadFile, File, Form
 from PySide6.QtCore import QTimer, Qt, QObject, Signal
 from PySide6.QtWidgets import (
@@ -26,6 +28,80 @@ class Bridge(QObject):
 
 bridge = Bridge()
 
+qssforqplaintexteditscroller="""
+QPlainTextEdit {
+    background-color: #191a1c;
+    color: #e4e6eb;
+    border: 1px solid #2a2c30;
+    border-radius: 6px;
+    padding: 6px;
+    selection-background-color: #365880;
+    selection-color: #ffffff;
+}
+/* Vertical Scrollbar */
+QPlainTextEdit QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 4px 2px 4px 0px;
+}
+
+QPlainTextEdit QScrollBar::handle:vertical {
+    background: rgba(255, 255, 255, 0.16);
+    min-height: 28px;
+    border-radius: 4px;
+}
+
+QPlainTextEdit QScrollBar::handle:vertical:hover {
+    background: rgba(255, 255, 255, 0.30);
+}
+
+QPlainTextEdit QScrollBar::handle:vertical:pressed {
+    background: rgba(255, 255, 255, 0.45);
+}
+
+/* Horizontal Scrollbar */
+QPlainTextEdit QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+    margin: 0px 4px 2px 4px;
+}
+
+QPlainTextEdit QScrollBar::handle:horizontal {
+    background: rgba(255, 255, 255, 0.16);
+    min-width: 28px;
+    border-radius: 4px;
+}
+
+QPlainTextEdit QScrollBar::handle:horizontal:hover {
+    background: rgba(255, 255, 255, 0.30);
+}
+
+QPlainTextEdit QScrollBar::handle:horizontal:pressed {
+    background: rgba(255, 255, 255, 0.45);
+}
+
+/* Hide arrow buttons and track backgrounds */
+QPlainTextEdit QScrollBar::add-line:vertical,
+QPlainTextEdit QScrollBar::sub-line:vertical,
+QPlainTextEdit QScrollBar::add-line:horizontal,
+QPlainTextEdit QScrollBar::sub-line:horizontal {
+    width: 0px;
+    height: 0px;
+    background: none;
+}
+
+QPlainTextEdit QScrollBar::add-page:vertical,
+QPlainTextEdit QScrollBar::sub-page:vertical,
+QPlainTextEdit QScrollBar::add-page:horizontal,
+QPlainTextEdit QScrollBar::sub-page:horizontal {
+    background: none;
+}
+
+/* Match bottom-right corner when both scrollbars appear */
+QPlainTextEdit QAbstractScrollArea::corner {
+    background: #191a1c;
+}
+"""
 CALLEDID = "cl.none"
 CHECKS = 0
 backend = FastAPI()
@@ -39,6 +115,7 @@ class Main(QMainWindow):
   def __init__(self):
     super().__init__()
     self.setWindowTitle("Callois")
+    self.consolefont = QFont("Jetbrains Mono", 12)
 
     # 1. Create the QStackedWidget to hold multiple "windows"/pages
     self.stack = QStackedWidget()
@@ -48,10 +125,20 @@ class Main(QMainWindow):
     self.menu_page = self.create_menu_page()
     self.session_page = self.create_session_page()
 
-    bridge.neuer_text.connect(self.console.setPlainText)
+    bridge.neuer_text.connect(self.setConsoleText)
+
 
     self.stack.addWidget(self.menu_page)  # Index 0
     self.stack.addWidget(self.session_page)  # Index 1
+
+  def setConsoleText(self, text):
+    self.console.setPlainText(text)
+
+    QTimer.singleShot(0, lambda: self.console.verticalScrollBar().setValue(
+        self.console.verticalScrollBar().maximum()
+    ))
+
+
 
   def create_menu_page(self):
     page = QWidget()
@@ -73,14 +160,30 @@ class Main(QMainWindow):
     page = QWidget()
     layout = QVBoxLayout(page)
 
+    self.line_edit = QLineEdit()
     self.status_label = QLabel("Loading...")
     back_btn = QPushButton("End Session / Back")
     back_btn.clicked.connect(self.close_session)
     self.console = QPlainTextEdit()
     self.console.setReadOnly(True)
-    self.console.setStyleSheet("background: black; color: lime;")
-    self.console.hide()  # erst unsichtbar
+    self.console.setStyleSheet(qssforqplaintexteditscroller)
+    self.console.setFont("Jetbrains Mono")
+    self.console.hide()
+    self.line_edit.setStyleSheet("""
+    background-color: #191a1c;
+    color: #e4e6eb;
+    border: 1px solid #2a2c30;
+    border-radius: 6px;
+    padding: 6px;
+    selection-background-color: #365880;
+    selection-color: #ffffff;""")
+    self.line_edit.y = 50
+    self.line_edit.setFont("Jetbrains Mono")
+    self.line_edit.hide()
 
+    # erst unsichtbar
+
+    layout.addWidget(self.line_edit)
     layout.addWidget(self.console)
     layout.addWidget(self.status_label)
     layout.addWidget(back_btn)
@@ -90,7 +193,7 @@ class Main(QMainWindow):
     global CALLEDID
     CALLEDID = call_id
 
-    self.status_label.setText(f"Warte auf Verbindung: {label}...")
+    self.status_label.setText(f"Waiting for Connection to {label}...")
     self.stack.setCurrentIndex(1)
 
     # Timer erstellen, der alle 100 ms prüft, ob CHECKEDSESSION True ist
@@ -103,22 +206,29 @@ class Main(QMainWindow):
     if CHECKEDSESSION and CHECKS == 0:
       # Timer anhalten, sobald verbunden
       self.status_label.setText("Connected")
-      sleep(1)
       CHECKS = 1
       self.status_label.setText("Waiting for Console Session")
       CHECKEDSESSION = False
     if CHECKEDSESSION and CHECKS == 1:
       self.check_timer.stop()
       self.status_label.setText("Connected")
+
+
+      # wird gezeigt sobald konsolen text da ist
+      self.line_edit.show()
       self.console.show()
-      print(console_stuff)
       self.console.appendPlainText(console_stuff.decode("utf-8"))
 
 
   def close_session(self):
-    global CALLEDID
+    global CALLEDID, CHECKEDSESSION, CHECKS, connected_identity, console_stuff
     CALLEDID = "cl.none"
-
+    connected_identity = "cl.none"
+    console_stuff = ""
+    CHECKEDSESSION = False
+    CHECKS = 0
+    self.console.hide()
+    self.line_edit.hide()
     # Switch back to the menu page (Index 0)
     self.stack.setCurrentIndex(0)
 
@@ -132,7 +242,6 @@ console_stuff = ""
 
 @backend.get("/called")
 def called():
-  print("got called")
   return CALLEDID
 
 
@@ -145,11 +254,9 @@ class CallRequest(BaseModel):
 def call(data: CallRequest):
   global CHECKEDSESSION, connected_identity
 
-  print("got call: ", data)
   if data.id == CALLEDID:
     connected_identity = data.identity
     CHECKEDSESSION = True
-    print("now loading the files")
     return {"status": "connected"}
   return {"status": "mismatch"}
 
