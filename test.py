@@ -11,3 +11,6 @@ threading.Thread(target=start_api, daemon=True).start()
 
 well = input("Well:")
 print(well)
+
+goon = input("GOON")
+print(goon)

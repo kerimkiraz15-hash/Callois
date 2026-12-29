@@ -314,12 +314,13 @@ def log(
 
 @backend.get("/eingabe")
 def eingabe():
-  global NEEDINPUT
+  global NEEDINPUT, INPUT
   NEEDINPUT = True
   if INPUT != "":
-    print(INPUT)
-    return INPUT
-  return "noinput"
+    old = INPUT
+    INPUT = ""
+    return old
+  return 204
 @backend.post("/post")
 def empfangen(
     log: UploadFile = File(alias="callois.log"),

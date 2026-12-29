@@ -19,7 +19,7 @@ with open("callois.log", "w") as f:
     f.write("Callois v0.1")
 
 def readline():
-    global GOTRESULT
+    global GOTRESULT, MANRESULT
     result = sys.stdin.readline()
     if result.endswith("\n"):
         result = result[:-1]
@@ -34,26 +34,20 @@ def Dream(prompt=""):
     IsIt = False
     print(prompt, end="", flush=True)
 
-    print("want to do it")
-
     threading.Thread(target=readline).start()
 
     while not GotInputYet:
         if GOTRESULT:
             result = MANRESULT
-            print(result)
             GotInputYet = True
             IsIt = True
         wait(0.1)
     if GotInputYet and not IsIt:
-        print("aha")
         result = SessionInput
         PROMPT = False
-        print(result)
 
         wait(0.1)
 
-    print(result)
     return result
 
 class Imagine:
@@ -131,12 +125,16 @@ class call:
         while InSession:
             try:
                 if PROMPT:
-                    prompt = requests.get(f"{self.wholeip}/eingabe", json={"identity": self.identity})
-                    print("aaaa")
-                    if prompt.text != "noinput":
-                        SessionInput = prompt.text
-                        GotInputYet = True
-                        print(prompt.text)
+                    try:
+                        prompt = requests.get(f"{self.wholeip}/eingabe", json={"identity": self.identity})
+                        if prompt.text != "204":
+                            SessionInput = prompt.text
+                            GotInputYet = True
+                            SessionInput = ""
+                            GotInputYet = False
+                    except requests.exceptions.ConnectionError:
+                        print("[Callois] Host Offline")
+
 
                 r = requests.get(f"{self.wholeip}/called")
 
